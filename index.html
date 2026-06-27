@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CryptoVision — Bitcoin Dashboard</title>
+  <meta name="description" content="Real-time Bitcoin price dashboard with live charts powered by CoinGecko API." />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+  <!-- TradingView Lightweight Charts -->
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50:  '#eef4ff',
+              100: '#dae6ff',
+              400: '#6ea8ff',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            },
+            up:   '#22c55e',
+            down: '#ef4444',
+          },
+          animation: {
+            'pulse-slow': 'pulse 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    html, body { font-family: 'Inter', sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: #0b1220; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 8px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+
+    /* Glow effect */
+    .glow {
+      box-shadow: 0 0 40px -10px rgba(59, 130, 246, 0.35);
+    }
+
+    /* Skeleton loader */
+    .skeleton {
+      background: linear-gradient(90deg, #1e293b 0%, #334155 50%, #1e293b 100%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+    }
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Fade in */
+    .fade-in { animation: fadeIn 0.4s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Live dot */
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+      animation: livePulse 1.8s infinite;
+    }
+    @keyframes livePulse {
+      0%   { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+      70%  { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+
+    /* Card hover */
+    .stat-card {
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .stat-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(59, 130, 246, 0.35);
+      box-shadow: 0 10px 30px -10px rgba(59, 130, 246, 0.25);
+    }
+
+    /* Gradient text */
+    .gradient-text {
+      background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 50%, #f472b6 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+  </style>
+</head>
+
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+
+  <!-- Background decoration -->
+  <div class="fixed inset-0 overflow-hidden pointer-events-none -z-10">
+    <div class="absolute -top-40 -left-40 w-[500px] h-[500px] bg-brand-600/20 rounded-full blur-3xl"></div>
+    <div class="absolute top-1/2 -right-40 w-[500px] h-[500px] bg-purple-600/10 rounded-full blur-3xl"></div>
+    <div class="absolute bottom-0 left-1/3 w-[400px] h-[400px] bg-pink-600/10 rounded-full blur-3xl"></div>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 backdrop-blur-xl bg-slate-950/70 border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-purple-600 flex items-center justify-center glow">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight">CryptoVision</h1>
+          <p class="text-[11px] text-slate-400 -mt-0.5">Real-time Market Dashboard</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/80 border border-slate-800">
+          <div class="live-dot"></div>
+          <span class="text-xs font-medium text-slate-300">Live</span>
+        </div>
+        <div id="lastUpdated" class="hidden md:block text-xs text-slate-400 font-mono">
+          --:--:--
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10 space-y-6">
+
+    <!-- Hero / BTC Price -->
+    <section class="fade-in">
+      <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
+        <div>
+          <div class="flex items-center gap-3 mb-2">
+            <div class="w-10 h-10 rounded-full bg-orange-500/15 border border-orange-500/30 flex items-center justify-center">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-orange-400" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M11.5 11.5v-3h1.75c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5H11.5zm0 1.5h2c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5H11.5V13zM10 6v1.5H8.5V9H10v6H8.5v1.5H10V18h1.5v-1.5h1.75c1.66 0 3-1.34 3-3 0-.93-.42-1.76-1.08-2.31.4-.55.58-1.23.58-1.94 0-1.66-1.34-3-3-3H11.5V6H10z"/>
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-sm font-medium text-slate-400">Bitcoin</h2>
+              <p class="text-xs text-slate-500 font-mono">BTC / USD</p>
+            </div>
+          </div>
+
+          <div class="flex items-baseline gap-3 flex-wrap">
+            <span id="btcPrice" class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight gradient-text">
+              $--,---
+            </span>
+            <span id="btcChange" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-semibold bg-slate-800/60 border border-slate-700/60">
+              <span id="btcChangeIcon">—</span>
+              <span id="btcChangeValue">0.00%</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="text-xs text-slate-500 font-mono">
+          Data by <span class="text-brand-400 font-semibold">CoinGecko</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Stats Grid -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <!-- Market Cap -->
+      <div class="stat-card rounded-2xl bg-slate-900/60 backdrop-blur border border-slate-800/80 p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Market Cap</span>
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M9 9h4.5a2.5 2.5 0 0 1 0 5H9"/></svg>
+        </div>
+        <div id="statMarketCap" class="text-xl sm:text-2xl font-bold font-mono skeleton h-7 w-24 rounded"></div>
+      </div>
+
+      <!-- 24h Volume -->
+      <div class="stat-card rounded-2xl bg-slate-900/60 backdrop-blur border border-slate-800/80 p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">24h Volume</span>
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-5"/></svg>
+        </div>
+        <div id="statVolume" class="text-xl sm:text-2xl font-bold font-mono skeleton h-7 w-24 rounded"></div>
+      </div>
+
+      <!-- 24h High -->
+      <div class="stat-card rounded-2xl bg-slate-900/60 backdrop-blur border border-slate-800/80 p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">24h High</span>
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 17l10-10M17 7v10M17 7H7"/></svg>
+        </div>
+        <div id="statHigh" class="text-xl sm:text-2xl font-bold font-mono skeleton h-7 w-24 rounded"></div>
+      </div>
+
+      <!-- 24h Low -->
+      <div class="stat-card rounded-2xl bg-slate-900/60 backdrop-blur border border-slate-800/80 p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">24h Low</span>
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M7 7l10 10M17 17V7M17 17H7"/></svg>
+        </div>
+        <div id="statLow" class="text-xl sm:text-2xl font-bold font-mono skeleton h-7 w-24 rounded"></div>
+      </div>
+    </section>
+
+    <!-- Chart Section -->
+    <section class="rounded-2xl bg-slate-900/60 backdrop-blur border border-slate-800/80 overflow-hidden">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 sm:p-5 border-b border-slate-800/80">
+        <div>
+          <h3 class="font-semibold text-base sm:text-lg">Price Chart</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Historical BTC price movement</p>
+        </div>
+
+        <div id="timeRange" class="flex items-center gap-1 p-1 rounded-xl bg-slate-950/60 border border-slate-800">
+          <button data-range="1"  class="range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">1D</button>
+          <button data-range="7"  class="range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">7D</button>
+          <button data-range="30" class="range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">30D</button>
+          <button data-range="90" class="range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">90D</button>
+          <button data-range="365" class="range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition">1Y</button>
+        </div>
+      </div>
+
+      <div class="relative">
+        <div id="chartLoader" class="absolute inset-0 flex items-center justify-center bg-slate-900/40 z-10">
+          <div class="flex items-center gap-3 px-4 py-2 rounded-full bg-slate-950/80 border border-slate-800">
+            <svg class="animate-spin w-4 h-4 text-brand-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+            <span class="text-xs font-medium text-slate-300">Loading chart...</span>
+          </div>
+        </div>
+        <div id="chartContainer" class="w-full h-[340px] sm:h-[420px]"></div>
+      </div>
+    </section>
+
+    <!-- Top Cryptocurrencies -->
+    <section class="rounded-2xl bg-slate-900/60 backdrop-blur border border-slate-800/80 overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-800/80">
+        <h3 class="font-semibold text-base sm:text-lg">Top Cryptocurrencies</h3>
+        <p class="text-xs text-slate-400 mt-0.5">By market capitalization</p>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-slate-950/40 text-slate-400 text-xs uppercase tracking-wider">
+            <tr>
+              <th class="text-left px-4 sm:px-5 py-3 font-semibold">#</th>
+              <th class="text-left px-4 sm:px-5 py-3 font-semibold">Name</th>
+              <th class="text-right px-4 sm:px-5 py-3 font-semibold">Price</th>
+              <th class="text-right px-4 sm:px-5 py-3 font-semibold">24h %</th>
+              <th class="text-right px-4 sm:px-5 py-3 font-semibold hidden sm:table-cell">Market Cap</th>
+            </tr>
+          </thead>
+          <tbody id="topCoinsBody" class="divide-y divide-slate-800/60">
+            <!-- Rows injected by JS -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="text-center text-xs text-slate-500 py-6">
+      <p>Built with ❤️ using Tailwind CSS & TradingView Lightweight Charts</p>
+      <p class="mt-1 font-mono">Auto-refresh every 60s • Data from CoinGecko API</p>
+    </footer>
+  </main>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 hidden">
+    <div class="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-900/95 backdrop-blur border border-slate-700 shadow-2xl">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>
+      </svg>
+      <span id="toastMsg" class="text-sm text-slate-200">Error</span>
+    </div>
+  </div>
+
+  <script>
+  /* ============================================================
+     CryptoVision Dashboard — Vanilla JS
+     ============================================================ */
+
+  const API_BASE = 'https://api.coingecko.com/api/v3';
+
+  const state = {
+    currentRange: 1,
+    chart: null,
+    areaSeries: null,
+    volumeSeries: null,
+    refreshTimer: null,
+  };
+
+  /* ---------- Utilities ---------- */
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => document.querySelectorAll(sel);
+
+  const fmtUSD = (n, max = 2) => {
+    if (n == null || isNaN(n)) return '—';
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      maximumFractionDigits: n >= 1 ? max : 6,
+      minimumFractionDigits: n >= 1 ? 2 : 2,
+    }).format(n);
+  };
+
+  const fmtCompact = (n) => {
+    if (n == null || isNaN(n)) return '—';
+    return new Intl.NumberFormat('en-US', {
+      notation: 'compact',
+      maximumFractionDigits: 2,
+    }).format(n);
+  };
+
+  const fmtPct = (n) => {
+    if (n == null || isNaN(n)) return '—';
+    const sign = n >= 0 ? '+' : '';
+    return `${sign}${n.toFixed(2)}%`;
+  };
+
+  const showToast = (msg) => {
+    const t = $('#toast');
+    $('#toastMsg').textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.add('hidden'), 4000);
+  };
+
+  /* ---------- API Calls ---------- */
+  async function fetchBTCOverview() {
+    const url = `${API_BASE}/coins/bitcoin?localization=false&tickers=false&community_data=false&developer_data=false&sparkline=false`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Overview API error: ${res.status}`);
+    return res.json();
+  }
+
+  async function fetchMarketChart(days) {
+    const url = `${API_BASE}/coins/bitcoin/market_chart?vs_currency=usd&days=${days}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Chart API error: ${res.status}`);
+    return res.json();
+  }
+
+  async function fetchTopCoins() {
+    const url = `${API_BASE}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=8&page=1&sparkline=false&price_change_percentage=24h`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Markets API error: ${res.status}`);
+    return res.json();
+  }
+
+  /* ---------- Render: Overview ---------- */
+  function renderOverview(data) {
+    const md = data.market_data;
+    const price = md.current_price.usd;
+    const change = md.price_change_percentage_24h;
+
+    $('#btcPrice').textContent = fmtUSD(price);
+
+    const changeEl = $('#btcChange');
+    const iconEl = $('#btcChangeIcon');
+    const valEl = $('#btcChangeValue');
+
+    const isUp = change >= 0;
+    changeEl.className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-semibold border ${
+      isUp
+        ? 'bg-up/10 text-up border-up/30'
+        : 'bg-down/10 text-down border-down/30'
+    }`;
+    iconEl.textContent = isUp ? '▲' : '▼';
+    valEl.textContent = fmtPct(change);
+
+    $('#statMarketCap').textContent = fmtCompact(md.market_cap.usd);
+    $('#statMarketCap').className = 'text-xl sm:text-2xl font-bold font-mono text-slate-100';
+
+    $('#statVolume').textContent = fmtCompact(md.total_volume.usd);
+    $('#statVolume').className = 'text-xl sm:text-2xl font-bold font-mono text-slate-100';
+
+    $('#statHigh').textContent = fmtUSD(md.high_24h.usd);
+    $('#statHigh').className = 'text-xl sm:text-2xl font-bold font-mono text-up';
+
+    $('#statLow').textContent = fmtUSD(md.low_24h.usd);
+    $('#statLow').className = 'text-xl sm:text-2xl font-bold font-mono text-down';
+
+    $('#lastUpdated').textContent = new Date().toLocaleTimeString('id-ID');
+  }
+
+  /* ---------- Render: Chart ---------- */
+  function initChart() {
+    const container = $('#chartContainer');
+    if (state.chart) {
+      state.chart.remove();
+      state.chart = null;
+    }
+
+    state.chart = LightweightCharts.createChart(container, {
+      width: container.clientWidth,
+      height: container.clientHeight,
+      layout: {
+        background: { type: 'solid', color: 'transparent' },
+        textColor: '#94a3b8',
+        fontFamily: 'Inter, sans-serif',
+        fontSize: 12,
+      },
+      grid: {
+        vertLines: { color: 'rgba(51, 65, 85, 0.35)' },
+        horzLines: { color: 'rgba(51, 65, 85, 0.35)' },
+      },
+      rightPriceScale: {
+        borderColor: 'rgba(51, 65, 85, 0.6)',
+        scaleMargins: { top: 0.15, bottom: 0.25 },
+      },
+      timeScale: {
+        borderColor: 'rgba(51, 65, 85, 0.6)',
+        timeVisible: state.currentRange <= 2,
+        secondsVisible: false,
+      },
+      crosshair: {
+        mode: LightweightCharts.CrosshairMode.Normal,
+        vertLine: { color: 'rgba(59, 130, 246, 0.3)', width: 1, style: 2 },
+        horzLine: { color: 'rgba(59, 130, 246, 0.3)', width: 1, style: 2 },
+      },
+      handleScroll: { vertTouchDrag: false },
+    });
+
+    state.areaSeries = state.chart.addAreaSeries({
+      topColor: 'rgba(59, 130, 246, 0.45)',
+      bottomColor: 'rgba(59, 130, 246, 0.02)',
+      lineColor: '#60a5fa',
+      lineWidth: 2,
+      priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
+    });
+
+    state.volumeSeries = state.chart.addHistogramSeries({
+      priceFormat: { type: 'volume' },
+      priceScaleId: 'volume',
+    });
+    state.chart.priceScale('volume').applyOptions({
+      scaleMargins: { top: 0.82, bottom: 0 },
+    });
+
+    // Responsive
+    const ro = new ResizeObserver(() => {
+      if (state.chart) {
+        state.chart.applyOptions({
+          width: container.clientWidth,
+          height: container.clientHeight,
+        });
+      }
+    });
+    ro.observe(container);
+  }
+
+  function renderChart(data) {
+    if (!state.chart) initChart();
+
+    const prices = data.prices || [];
+    const volumes = data.total_volumes || [];
+
+    const priceData = prices.map(([t, p]) => ({
+      time: Math.floor(t / 1000),
+      value: p,
+    }));
+
+    const volumeData = volumes.map(([t, v], i) => {
+      const prev = prices[i - 1] ? prices[i - 1][1] : prices[i][1];
+      const curr = prices[i][1];
+      return {
+        time: Math.floor(t / 1000),
+        value: v,
+        color: curr >= prev ? 'rgba(34, 197, 94, 0.45)' : 'rgba(239, 68, 68, 0.45)',
+      };
+    });
+
+    state.areaSeries.setData(priceData);
+    state.volumeSeries.setData(volumeData);
+    state.chart.timeScale().fitContent();
+
+    $('#chartLoader').classList.add('hidden');
+  }
+
+  /* ---------- Render: Top Coins ---------- */
+  function renderTopCoins(coins) {
+    const tbody = $('#topCoinsBody');
+    tbody.innerHTML = '';
+
+    coins.forEach((c, i) => {
+      const isUp = (c.price_change_percentage_24h || 0) >= 0;
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-slate-800/30 transition fade-in';
+      tr.innerHTML = `
+        <td class="px-4 sm:px-5 py-3 font-mono text-slate-400">${i + 1}</td>
+        <td class="px-4 sm:px-5 py-3">
+          <div class="flex items-center gap-3">
+            <img src="${c.image}" alt="${c.name}" class="w-7 h-7 rounded-full" loading="lazy" />
+            <div>
+              <div class="font-semibold text-slate-100">${c.name}</div>
+              <div class="text-xs text-slate-500 font-mono uppercase">${c.symbol}</div>
+            </div>
+          </div>
+        </td>
+        <td class="px-4 sm:px-5 py-3 text-right font-mono font-semibold">${fmtUSD(c.current_price)}</td>
+        <td class="px-4 sm:px-5 py-3 text-right">
+          <span class="inline-flex items-center gap-1 font-mono font-semibold ${isUp ? 'text-up' : 'text-down'}">
+            ${isUp ? '▲' : '▼'} ${Math.abs(c.price_change_percentage_24h || 0).toFixed(2)}%
+          </span>
+        </td>
+        <td class="px-4 sm:px-5 py-3 text-right font-mono text-slate-300 hidden sm:table-cell">
+          ${fmtCompact(c.market_cap)}
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  /* ---------- Time range buttons ---------- */
+  function setActiveRange(days) {
+    $$('.range-btn').forEach((btn) => {
+      const active = parseInt(btn.dataset.range, 10) === days;
+      btn.className = `range-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+        active
+          ? 'bg-brand-600 text-white shadow-lg shadow-brand-600/30'
+          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+      }`;
+    });
+  }
+
+  /* ---------- Loaders ---------- */
+  async function loadOverview() {
+    try {
+      const data = await fetchBTCOverview();
+      renderOverview(data);
+    } catch (err) {
+      console.error(err);
+      showToast('Gagal memuat data BTC. Coba lagi nanti.');
+    }
+  }
+
+  async function loadChart(days) {
+    $('#chartLoader').classList.remove('hidden');
+    try {
+      const data = await fetchMarketChart(days);
+      renderChart(data);
+    } catch (err) {
+      console.error(err);
+      $('#chartLoader').classList.add('hidden');
+      showToast('Gagal memuat chart.');
+    }
+  }
+
+  async function loadTopCoins() {
+    try {
+      const data = await fetchTopCoins();
+      renderTopCoins(data);
+    } catch (err) {
+      console.error(err);
+      showToast('Gagal memuat top coins.');
+    }
+  }
+
+  /* ---------- Init ---------- */
+  async function init() {
+    setActiveRange(state.currentRange);
+    initChart();
+
+    await Promise.all([loadOverview(), loadChart(state.currentRange), loadTopCoins()]);
+
+    // Auto refresh overview every 60s
+    state.refreshTimer = setInterval(() => {
+      loadOverview();
+    }, 60000);
+
+    // Range buttons
+    $$('.range-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const days = parseInt(btn.dataset.range, 10);
+        if (days === state.currentRange) return;
+        state.currentRange = days;
+        setActiveRange(days);
+        // Re-create chart to reset time scale formatting
+        initChart();
+        loadChart(days);
+      });
+    });
+  }
+
+  // Start
+  document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
